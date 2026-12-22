@@ -114,10 +114,22 @@ def _gfm_autolink_renderer(node: RenderTreeNode, context: RenderContext) -> str:
 
 
 def _escape_text(text: str, node: RenderTreeNode, context: RenderContext) -> str:
-    # Escape strikethroughs
-    text = text.replace("~~", "\\~~")
+    def escape_tilde_run(run: re.Match[str]) -> str:
+        if len(run[0]) == 2:
+            return r"\~~"
 
-    return text
+        previous = node.previous_sibling if run.start() == 0 else None
+        following = node.next_sibling if run.end() == len(text) else None
+
+        # Keep the existing escapes where the parser split a run into
+        # literal text and a strikethrough delimiter.
+        if (previous and previous.type == "s") or (following and following.type == "s"):
+            return run[0].replace("~~", r"\~~")
+
+        # GitHub can use even a single remaining tilde as a delimiter.
+        return r"\~" * len(run[0])
+
+    return re.sub(r"~{2,}", escape_tilde_run, text)
 
 
 _RE_GFM_TICK_BOX = re.compile(r"^\[([ xX])]", flags=re.MULTILINE)
